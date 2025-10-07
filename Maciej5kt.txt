@@ -1,0 +1,184 @@
+package com.mycompany.RysunekApp;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import javax.imageio.ImageIO;
+import java.util.ArrayList;
+import java.util.List;
+
+public class RysunekApp extends JFrame {
+    private ObszarRysunku obszar;
+    private JComboBox<String> wyborKsztaltu;
+
+    public RysunekApp() {
+        super("Mój własny program do rysowania");
+        setSize(850, 600);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLayout(new BorderLayout());
+        obszar = new ObszarRysunku();
+        add(obszar, BorderLayout.CENTER);
+        JPanel panelNarzedzi = stworzPanelNarzedzi();
+        add(panelNarzedzi, BorderLayout.NORTH);
+    }
+
+    private JPanel stworzPanelNarzedzi() {
+        JPanel panel = new JPanel();
+        panel.setBackground(new Color(220, 230, 250));
+
+        wyborKsztaltu = new JComboBox<>(new String[]{"Linia", "Prostokąt", "Okrąg", "Wielokąt"});
+        panel.add(wyborKsztaltu);
+
+        JButton btnNowe = new JButton("Nowe płótno");
+        btnNowe.addActionListener(e -> obszar.wyczyscRysunek());
+        panel.add(btnNowe);
+
+        JButton btnEksportuj = new JButton("Eksportuj");
+        btnEksportuj.addActionListener(e -> obszar.zapiszObraz());
+        panel.add(btnEksportuj);
+
+        JButton btnImportuj = new JButton("Importuj");
+        btnImportuj.addActionListener(e -> obszar.wczytajObraz());
+        panel.add(btnImportuj);
+
+        return panel;
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new RysunekApp().setVisible(true));
+    }
+
+    class ObszarRysunku extends JPanel {
+        private BufferedImage obraz;
+        private Graphics2D g;
+        private Point punktStart;
+        private List<Point> punktyWielokata = new ArrayList<>();
+        private final Color kolorLinii = new Color(20, 40, 130);
+
+        public ObszarRysunku() {
+            setBackground(new Color(245, 245, 255));
+            inicjujZdarzeniaMyszy();
+            addComponentListener(new ComponentAdapter() {
+                @Override
+                public void componentResized(ComponentEvent e) {
+                    dostosujRozmiar();
+                }
+            });
+        }
+
+        private void inicjujZdarzeniaMyszy() {
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    punktStart = e.getPoint();
+                    if (pobierzKsztalt().equals("Wielokąt")) {
+                        punktyWielokata.add(punktStart);
+                        repaint();
+                    }
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (!pobierzKsztalt().equals("Wielokąt")) {
+                        rysujKsztalt(punktStart, e.getPoint());
+                    }
+                }
+
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (pobierzKsztalt().equals("Wielokąt") && e.getClickCount() == 2) {
+                        zakonczWielokat();
+                    }
+                }
+            });
+        }
+
+        private String pobierzKsztalt() {
+            return (String) wyborKsztaltu.getSelectedItem();
+        }
+
+        private void rysujKsztalt(Point p1, Point p2) {
+            if (g == null) return;
+            g.setColor(kolorLinii);
+            switch (pobierzKsztalt()) {
+                case "Linia" -> g.drawLine(p1.x, p1.y, p2.x, p2.y);
+                case "Prostokąt" -> g.drawRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y),
+                        Math.abs(p1.x - p2.x), Math.abs(p1.y - p2.y));
+                case "Okrąg" -> g.drawOval(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y),
+                        Math.abs(p1.x - p2.x), Math.abs(p1.y - p2.y));
+            }
+            repaint();
+        }
+
+        private void zakonczWielokat() {
+            if (punktyWielokata.size() < 3) return;
+            g.setColor(kolorLinii);
+            int[] x = punktyWielokata.stream().mapToInt(p -> p.x).toArray();
+            int[] y = punktyWielokata.stream().mapToInt(p -> p.y).toArray();
+            g.drawPolygon(x, y, punktyWielokata.size());
+            punktyWielokata.clear();
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics gr) {
+            super.paintComponent(gr);
+            if (obraz == null) utworzObraz();
+            gr.drawImage(obraz, 0, 0, null);
+        }
+
+        private void utworzObraz() {
+            obraz = new BufferedImage(getWidth(), getHeight(), BufferedImage.TYPE_INT_RGB);
+            g = obraz.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            wyczyscRysunek();
+        }
+
+        private void dostosujRozmiar() {
+            BufferedImage nowy = new BufferedImage(getWidth(), getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D gr = nowy.createGraphics();
+            gr.setColor(new Color(245, 245, 255));
+            gr.fillRect(0, 0, getWidth(), getHeight());
+            if (obraz != null) gr.drawImage(obraz, 0, 0, null);
+            obraz = nowy;
+            g = obraz.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            repaint();
+        }
+
+        public void wyczyscRysunek() {
+            if (g != null) {
+                g.setColor(new Color(245, 245, 255));
+                g.fillRect(0, 0, getWidth(), getHeight());
+                g.setColor(kolorLinii);
+                repaint();
+            }
+        }
+
+        public void zapiszObraz() {
+            JFileChooser chooser = new JFileChooser();
+            if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
+                try {
+                    ImageIO.write(obraz, "png", chooser.getSelectedFile());
+                } catch (IOException ex) {
+                    JOptionPane.showMessageDialog(this, "Nie udało się zapisać obrazu!", "Błąd", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }
+
+        public void wczytajObraz() {
+            JFileChooser chooser = new JFileChooser();
+            if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                try {
+                    BufferedImage wczytany = ImageIO.read(chooser.getSelectedFile());
+                    g.drawImage(wczytany, 0, 0, null);
+                    repaint();
+                } catch (IOException ex) {
+                    JOptionPane.showMessageDialog(this, "Nie udało się wczytać pliku!", "Błąd", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }
+    }
+}
